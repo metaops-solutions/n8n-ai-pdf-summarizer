@@ -1,0 +1,52 @@
+version: '3.8'
+services:
+  docling-serve:
+    image: ghcr.io/docling-project/docling-serve:latest
+    ports:
+      - "5001:5001"
+    environment:
+      DOCLING_SERVE_ENABLE_UI: "1"
+      DOCLING_SERVE_MAX_SYNC_WAIT: "600"
+    restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  minio:
+    image: minio/minio
+    container_name: minio
+    ports:
+      - "9002:9002" # API port for n8n
+      - "9003:9003" # Console UI
+    volumes:
+      - "minio_data:/data"
+    environment:
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+      - MINIO_NOTIFY_WEBHOOK_ENABLE_N8NHOOK=on
+      - MINIO_NOTIFY_WEBHOOK_ENDPOINT_N8NHOOK=http://host.docker.internal:5679/webhook/537d0312-446b-41ec-9fa5-307aedc2725f
+    command: server /data --address ":9002" --console-address ":9003"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9002/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: n8n-service
+    ports:
+      - "5679:5678"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      - GENERIC_TIMEZONE=GMT
+      - TZ=GMT
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_RUNNERS_ENABLED=true
+    volumes:
+      - n8n_data:/home/node/.n8n
+volumes:
+  minio_data:
+  n8n_data:
